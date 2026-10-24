@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+*.tsbuildinfo
+
+# Sensitive credentials & environment files
+.env
+.env.*
+!.env.example
+sessions/
+*.creds.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# Coverage and test reports
+coverage/
+
+# OS specific
+.DS_Store
+Thumbs.db

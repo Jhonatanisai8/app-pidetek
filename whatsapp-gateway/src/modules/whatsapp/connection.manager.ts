@@ -1,6 +1,7 @@
 import makeWASocket, {
   DisconnectReason,
   Browsers,
+  fetchLatestBaileysVersion,
   type UserFacingSocketConfig,
   type WASocket,
   type ConnectionState
@@ -13,12 +14,14 @@ import {
   InvalidSessionIdError,
   QrExpiredError,
   QrNotAvailableError,
-  SessionAlreadyConnectedError
+  SessionAlreadyConnectedError,
+  SessionNotConnectedError
 } from './whatsapp.errors.js';
 import { MessageHandler } from './message.handler.js';
 import type {
   ISessionRepository,
   SafeSessionStatusResponse,
+  SendMessageResponse,
   WhatsAppConnectionState,
   WhatsAppSessionInfo
 } from './whatsapp.types.js';
@@ -104,15 +107,21 @@ export class ConnectionManager {
       // Silent Baileys logger to prevent clutter and credential exposure
       const baileysLogger = pino({ level: 'silent' });
 
+      // Fetch latest WhatsApp Web version to ensure compatibility during handshake
+      const { version } = await fetchLatestBaileysVersion().catch(() => ({
+        version: undefined
+      }));
+
       const sock = this.socketFactory({
+        version,
         auth: state,
         logger: baileysLogger,
         printQRInTerminal: false,
-        browser: Browsers.ubuntu('Chrome'),
+        browser: Browsers.macOS('Desktop'),
         syncFullHistory: false,
-        connectTimeoutMs: 30000,
+        connectTimeoutMs: 60000,
         keepAliveIntervalMs: 25000,
-        defaultQueryTimeoutMs: 30000
+        defaultQueryTimeoutMs: 60000
       });
 
       this.activeSockets.set(sessionId, sock);
@@ -363,6 +372,53 @@ export class ConnectionManager {
       qr: session.qrCode,
       qrDataUrl: session.qrCodeDataUrl,
       expiresAt: session.qrExpiresAt
+    };
+  }
+
+  /**
+   * Retrieves recent normalized messages for a session
+   */
+  public getMessages(sessionId: string) {
+    const safeId = this.sanitizeId(sessionId);
+    return this.messageHandler.getRecentMessages(safeId);
+  }
+
+  /**
+   * Sends an outgoing text message to a WhatsApp user or group
+   */
+  public async sendTextMessage(
+    sessionId: string,
+    to: string,
+    text: string
+  ): Promise<SendMessageResponse> {
+    const safeId = this.sanitizeId(sessionId);
+    const session = this.sessions.get(safeId);
+
+    if (!session || session.status !== 'CONNECTED') {
+      throw new SessionNotConnectedError(safeId);
+    }
+
+    const sock = this.activeSockets.get(safeId);
+    if (!sock) {
+      throw new SessionNotConnectedError(safeId);
+    }
+
+    let jid = to.trim();
+    if (!jid.includes('@')) {
+      const cleanDigits = jid.replace(/\D/g, '');
+      jid = `${cleanDigits}@s.whatsapp.net`;
+    }
+
+    logger.info({ sessionId: safeId, to: jid }, 'Dispatching outgoing text message');
+
+    const result = await sock.sendMessage(jid, { text });
+    const messageId = result?.key?.id ?? `sent-${Date.now()}`;
+
+    return {
+      success: true,
+      messageId,
+      to: jid,
+      timestamp: new Date().toISOString()
     };
   }
 

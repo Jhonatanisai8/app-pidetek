@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vincular WhatsApp — PedidoFlow Gateway</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+    .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5); }
+    h1 { font-size: 20px; font-weight: 700; margin-bottom: 8px; color: #38bdf8; }
+    p.subtitle { font-size: 14px; color: #94a3b8; margin-bottom: 24px; }
+    .qr-container { background: #ffffff; border-radius: 12px; padding: 16px; display: inline-flex; justify-content: center; align-items: center; min-height: 270px; min-width: 270px; margin-bottom: 20px; position: relative; }
+    .qr-image { width: 250px; height: 250px; display: block; }
+    .status-badge { display: inline-block; padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; }
+    .status-connecting { background-color: #fef08a; color: #854d0e; }
+    .status-qr { background-color: #bae6fd; color: #0369a1; }
+    .status-connected { background-color: #bbf7d0; color: #166534; font-size: 15px; padding: 12px 20px; }
+    .status-disconnected { background-color: #f1f5f9; color: #475569; }
+    .btn { background-color: #0284c7; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+    .btn:hover { background-color: #0369a1; }
+    .instructions { font-size: 13px; color: #cbd5e1; text-align: left; margin-top: 20px; line-height: 1.6; background: #0f172a; padding: 16px; border-radius: 8px; }
+    .instructions ol { margin-left: 20px; }
+    .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #0284c7; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>PedidoFlow WhatsApp Gateway</h1>
+    <p class="subtitle">Vinculación en tiempo real</p>
+
+    <div id="statusBadge" class="status-badge status-connecting">Iniciando...</div>
+
+    <div class="qr-container" id="qrContainer">
+      <div class="spinner" id="spinner"></div>
+      <img id="qrImg" class="qr-image" style="display:none;" alt="WhatsApp QR Code">
+    </div>
+
+    <div id="connectedInfo" style="display: none;">
+      <h2 style="color: #4ade80; font-size: 18px; margin-bottom: 8px;">¡WhatsApp Vinculado!</h2>
+      <p style="color: #94a3b8; font-size: 14px;" id="phoneLabel"></p>
+    </div>
+
+    <div class="instructions" id="instructionsBox">
+      <strong>Instrucciones para escanear:</strong>
+      <ol>
+        <li>Abre WhatsApp en tu teléfono.</li>
+        <li>Toca en <b>Dispositivos vinculados</b>.</li>
+        <li>Selecciona <b>Vincular un dispositivo</b>.</li>
+        <li>Apunta la cámara a este código QR en vivo.</li>
+      </ol>
+    </div>
+
+    <div style="margin-top: 20px;">
+      <button class="btn" onclick="startConnection()">Reiniciar / Conectar</button>
+    </div>
+  </div>
+
+  <script>
+    const API_KEY = 'dev_secret_api_key_pedidoflow_12345';
+    const SESSION_ID = 'sesion-demo';
+    const BASE_URL = 'http://127.0.0.1:3000/api/v1/whatsapp/sessions/' + SESSION_ID;
+
+    const qrImg = document.getElementById('qrImg');
+    const spinner = document.getElementById('spinner');
+    const statusBadge = document.getElementById('statusBadge');
+    const connectedInfo = document.getElementById('connectedInfo');
+    const qrContainer = document.getElementById('qrContainer');
+    const instructionsBox = document.getElementById('instructionsBox');
+
+    async function startConnection() {
+      statusBadge.textContent = 'CONNECTING';
+      statusBadge.className = 'status-badge status-connecting';
+      spinner.style.display = 'block';
+      qrImg.style.display = 'none';
+
+      try {
+        await fetch(`${BASE_URL}/connect`, {
+          method: 'POST',
+          headers: {
+            'x-api-key': API_KEY,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({})
+        });
+      } catch (e) {
+        console.warn('Error al iniciar conexion:', e);
+      }
+    }
+
+    async function poll() {
+      try {
+        // 1. Consultar estado
+        const resStatus = await fetch(`${BASE_URL}/status`, {
+          headers: { 'x-api-key': API_KEY }
+        });
+        if (resStatus.ok) {
+          const statusData = await resStatus.json();
+          statusBadge.textContent = statusData.status;
+
+          if (statusData.status === 'CONNECTED') {
+            statusBadge.className = 'status-badge status-connected';
+            qrContainer.style.display = 'none';
+            instructionsBox.style.display = 'none';
+            connectedInfo.style.display = 'block';
+            document.getElementById('phoneLabel').textContent = statusData.phoneNumber
+              ? `Teléfono conectado: +${statusData.phoneNumber}`
+              : 'Conexión activa';
+            return;
+          }
+
+          if (statusData.status === 'QR_REQUIRED') {
+            statusBadge.className = 'status-badge status-qr';
+            // Consultar QR actual
+            const resQr = await fetch(`${BASE_URL}/qr`, {
+              headers: { 'x-api-key': API_KEY }
+            });
+            if (resQr.ok) {
+              const qrData = await resQr.json();
+              if (qrData.qrDataUrl && qrImg.src !== qrData.qrDataUrl) {
+                qrImg.src = qrData.qrDataUrl;
+                qrImg.style.display = 'block';
+                spinner.style.display = 'none';
+              }
+            }
+          } else if (statusData.status === 'DISCONNECTED') {
+            statusBadge.className = 'status-badge status-disconnected';
+          } else {
+            statusBadge.className = 'status-badge status-connecting';
+          }
+        }
+      } catch (err) {
+        console.error('Error al consultar estado:', err);
+      }
+    }
+
+    // Iniciar conexion automaticamente al cargar
+    startConnection();
+    // Consultar cada 1.5 segundos
+    setInterval(poll, 1500);
+  </script>
+</body>
+</html>

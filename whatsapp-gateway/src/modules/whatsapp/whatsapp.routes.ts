@@ -14,6 +14,8 @@ export const whatsAppRoutes: FastifyPluginAsync<WhatsAppRoutesOptions> = async (
   fastify.post('/sessions/:sessionId/connect', controller.connect);
   fastify.get('/sessions/:sessionId/status', controller.getStatus);
   fastify.get('/sessions/:sessionId/qr', controller.getQr);
+  fastify.get('/sessions/:sessionId/messages', controller.getMessages);
+  fastify.post('/sessions/:sessionId/send-message', controller.sendMessage);
   fastify.post('/sessions/:sessionId/disconnect', controller.disconnect);
   fastify.delete('/sessions/:sessionId', controller.deleteSession);
 };

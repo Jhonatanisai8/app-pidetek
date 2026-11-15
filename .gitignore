@@ -19,6 +19,14 @@ npm-debug.log*
 # Coverage and test reports
 coverage/
 
+# Generated QR files
+qr.png
+*.qr.png
+
+# Java & Frontend builds
+target/
+dist/
+
 # OS specific
 .DS_Store
 Thumbs.db

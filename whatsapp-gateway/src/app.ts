@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
@@ -22,8 +24,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   // CORS: Restrictive configuration (no wildcard '*' allowed)
   void app.register(cors, {
     origin: (origin, cb) => {
-      // Allow requests with no origin (like mobile apps, curl, server-to-server)
-      if (!origin) {
+      // Allow requests with no origin (curl, mobile apps) or 'null' (local file:/// in browser)
+      if (!origin || origin === 'null') {
         cb(null, true);
         return;
       }
@@ -32,7 +34,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (
         origin === 'http://localhost:3000' ||
         origin === 'http://127.0.0.1:3000' ||
-        origin === 'http://localhost:5173' // Vite dev server
+        origin === 'http://localhost:5173' || // Vite dev server
+        origin === 'http://localhost:8080' // Spring Boot backend
       ) {
         cb(null, true);
         return;
@@ -51,13 +54,21 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     allowList: ['127.0.0.1'] // Do not block localhost in tests
   });
 
+  // Support form-urlencoded or empty body requests without body payload
+  app.addContentTypeParser(
+    'application/x-www-form-urlencoded',
+    (_request, _payload, done) => {
+      done(null, null);
+    }
+  );
+
   // Centralized Error Handler
   void app.register(errorHandlerPlugin);
 
   // Authentication Plugin (x-api-key header check)
   void app.register(authenticationPlugin, {
     apiKey: options.apiKey ?? env.API_KEY,
-    publicPaths: ['/health']
+    publicPaths: ['/health', '/qr-view']
   });
 
   // Health Check Endpoint (Public, no API key needed)
@@ -68,6 +79,17 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       uptime: process.uptime(),
       timestamp: new Date().toISOString()
     };
+  });
+
+  // Live QR Web Viewer (Public, served directly by Fastify)
+  app.get('/qr-view', async (_req, reply) => {
+    try {
+      const htmlPath = path.resolve(process.cwd(), 'ver-qr.html');
+      const htmlContent = await fs.readFile(htmlPath, 'utf-8');
+      return reply.type('text/html').send(htmlContent);
+    } catch {
+      return reply.status(404).send('Visualizador ver-qr.html no encontrado');
+    }
   });
 
   // Register WhatsApp Routes

@@ -72,3 +72,13 @@ export class CredentialStorageError extends WhatsAppGatewayError {
     super(`Credential storage failure: ${message}`);
   }
 }
+
+export class SessionNotConnectedError extends WhatsAppGatewayError {
+  public readonly statusCode = 400;
+  public readonly code = 'SESSION_NOT_CONNECTED';
+
+  constructor(sessionId: string) {
+    super(`Session '${sessionId}' is not connected. Current status is not CONNECTED.`);
+  }
+}
+

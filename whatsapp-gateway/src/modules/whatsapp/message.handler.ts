@@ -123,9 +123,14 @@ export class HttpWebhookForwarder implements IWebhookForwarder {
 export class MessageHandler {
   private readonly deduplicator = new MessageDeduplicator();
   private readonly webhookForwarder: IWebhookForwarder;
+  private readonly recentMessages: NormalizedMessage[] = [];
 
   constructor(webhookForwarder: IWebhookForwarder = new HttpWebhookForwarder()) {
     this.webhookForwarder = webhookForwarder;
+  }
+
+  public getRecentMessages(sessionId: string): NormalizedMessage[] {
+    return this.recentMessages.filter((m) => m.sessionId === sessionId);
   }
 
   /**
@@ -291,6 +296,12 @@ export class MessageHandler {
       );
 
       processedMessages.push(normalized);
+
+      // Save to in-memory recent messages buffer (max 100)
+      this.recentMessages.unshift(normalized);
+      if (this.recentMessages.length > 100) {
+        this.recentMessages.pop();
+      }
 
       // Asynchronously forward to webhook
       void this.webhookForwarder.forwardMessage(normalized).catch((err) => {

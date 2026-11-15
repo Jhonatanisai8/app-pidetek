@@ -82,4 +82,11 @@ export interface IWebhookForwarder {
   forwardMessage(message: NormalizedMessage): Promise<void>;
 }
 
+export interface SendMessageResponse {
+  success: boolean;
+  messageId: string;
+  to: string;
+  timestamp: string;
+}
+
 export type BaileysSocketInstance = WASocket;

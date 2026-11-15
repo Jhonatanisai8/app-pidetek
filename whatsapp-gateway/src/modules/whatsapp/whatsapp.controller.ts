@@ -16,6 +16,13 @@ export const sessionIdParamSchema = z.object({
 
 export type SessionIdParam = z.infer<typeof sessionIdParamSchema>;
 
+export const sendMessageBodySchema = z.object({
+  to: z.string().trim().min(5, 'Recipient phone or JID must be at least 5 characters'),
+  text: z.string().trim().min(1, 'Message text cannot be empty')
+});
+
+export type SendMessageBody = z.infer<typeof sendMessageBodySchema>;
+
 export class WhatsAppController {
   private readonly service: WhatsAppService;
 
@@ -51,6 +58,25 @@ export class WhatsAppController {
   ): Promise<void> => {
     const { sessionId } = sessionIdParamSchema.parse(request.params);
     const result = await this.service.getSessionQr(sessionId);
+    reply.status(200).send(result);
+  };
+
+  public getMessages = async (
+    request: FastifyRequest<{ Params: SessionIdParam }>,
+    reply: FastifyReply
+  ): Promise<void> => {
+    const { sessionId } = sessionIdParamSchema.parse(request.params);
+    const messages = this.service.getSessionMessages(sessionId);
+    reply.status(200).send(messages);
+  };
+
+  public sendMessage = async (
+    request: FastifyRequest<{ Params: SessionIdParam; Body: SendMessageBody }>,
+    reply: FastifyReply
+  ): Promise<void> => {
+    const { sessionId } = sessionIdParamSchema.parse(request.params);
+    const { to, text } = sendMessageBodySchema.parse(request.body);
+    const result = await this.service.sendMessage(sessionId, to, text);
     reply.status(200).send(result);
   };
 

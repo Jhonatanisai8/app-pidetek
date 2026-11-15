@@ -4,7 +4,8 @@ import { FileSystemSessionRepository } from './session.repository.js';
 import type {
   ISessionRepository,
   QrResponse,
-  SafeSessionStatusResponse
+  SafeSessionStatusResponse,
+  SendMessageResponse
 } from './whatsapp.types.js';
 
 const logger = createChildLogger('WhatsAppService');
@@ -56,6 +57,24 @@ export class WhatsAppService {
       qrDataUrl,
       expiresAt: expiresAt.toISOString()
     };
+  }
+
+  /**
+   * Retrieves recent messages received by this session
+   */
+  public getSessionMessages(sessionId: string) {
+    return this.connectionManager.getMessages(sessionId);
+  }
+
+  /**
+   * Sends an outgoing text message from a session
+   */
+  public async sendMessage(
+    sessionId: string,
+    to: string,
+    text: string
+  ): Promise<SendMessageResponse> {
+    return await this.connectionManager.sendTextMessage(sessionId, to, text);
   }
 
   /**

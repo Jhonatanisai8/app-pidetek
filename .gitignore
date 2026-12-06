@@ -30,3 +30,9 @@ dist/
 # OS specific
 .DS_Store
 Thumbs.db
+
+# Archivos multimedia de chats de WhatsApp (datos de clientes)
+backend/uploads/mensajes/
+
+# Secretos locales de Spring Boot
+backend/src/main/resources/application-local.properties

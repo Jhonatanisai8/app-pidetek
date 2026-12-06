@@ -1,6 +1,6 @@
 package com.isai.backend.app.bot;
 
-import com.isai.backend.app.webhook.WhatsAppMessageDto;
+import com.isai.backend.app.webhook.MensajeWhatsAppDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -9,43 +9,48 @@ import org.springframework.stereotype.Service;
 public class PanifySalesBotService {
 
     private static final Logger log = LoggerFactory.getLogger(PanifySalesBotService.class);
-    private final WhatsAppGatewayClient gatewayClient;
+    private final WhatsAppGatewayClient clienteGateway;
 
-    public PanifySalesBotService(WhatsAppGatewayClient gatewayClient) {
-        this.gatewayClient = gatewayClient;
+    public PanifySalesBotService(WhatsAppGatewayClient clienteGateway) {
+        this.clienteGateway = clienteGateway;
     }
 
     /**
-     * Determina si el mensaje entrante debe ser atendido por el bot de ventas de Panify
+     * Determina si el mensaje entrante debe ser atendido por el bot de ventas de
+     * Panify
      */
-    public boolean shouldHandle(WhatsAppMessageDto message) {
-        if (message.fromMe() || message.text() == null || message.text().isBlank()) {
+    public boolean debeProcesar(MensajeWhatsAppDto mensaje) {
+        if (mensaje.esMio() || mensaje.texto() == null || mensaje.texto().isBlank()) {
             return false;
         }
 
-        String normalized = message.text().toLowerCase();
+        String textoNormalizado = mensaje.texto().toLowerCase();
 
-        // Coincide si menciona Panify, o si pregunta por panadería con planes, demo o precios
-        boolean mentionsPanify = normalized.contains("panify");
-        boolean mentionsBakery = normalized.contains("panader") || normalized.contains("panificadora") || normalized.contains("pasteler");
-        boolean asksForInfo = normalized.contains("plan") || normalized.contains("costo") || normalized.contains("precio")
-                || normalized.contains("demo") || normalized.contains("adquirir") || normalized.contains("informacion") || normalized.contains("información");
+        // Coincide si menciona Panify, o si pregunta por panadería con planes, demo o
+        // precios
+        boolean mencionaPanify = textoNormalizado.contains("panify");
+        boolean mencionaPanaderia = textoNormalizado.contains("panader") || textoNormalizado.contains("panificadora")
+                || textoNormalizado.contains("pasteler");
+        boolean solicitaInformacion = textoNormalizado.contains("plan") || textoNormalizado.contains("costo")
+                || textoNormalizado.contains("precio")
+                || textoNormalizado.contains("demo") || textoNormalizado.contains("adquirir")
+                || textoNormalizado.contains("informacion") || textoNormalizado.contains("información");
 
-        return mentionsPanify || (mentionsBakery && asksForInfo);
+        return mencionaPanify || (mencionaPanaderia && solicitaInformacion);
     }
 
     /**
      * Procesa el mensaje del cliente y responde automáticamente como vendedor real
      */
-    public void processSalesInquiry(WhatsAppMessageDto message) {
-        String senderName = message.senderName() != null && !message.senderName().isBlank()
-                ? message.senderName().trim()
+    public void procesarConsultaVentas(MensajeWhatsAppDto mensaje) {
+        String nombreRemitente = mensaje.nombreRemitente() != null && !mensaje.nombreRemitente().isBlank()
+                ? mensaje.nombreRemitente().trim()
                 : "amigo emprendedor";
 
-        log.info("🤖 Panify Sales Bot activado para cliente: {} ({})", senderName, message.from());
+        log.info("🤖 Panify Sales Bot activado para cliente: {} ({})", nombreRemitente, mensaje.remitente());
 
         // Respuesta comercial profesional, cálida y orientada a cerrar la venta/demo
-        String salesReply = """
+        String respuestaVenta = """
                 🍞 ¡Hola, %s! Qué gusto saludarte. Bienvenido a *Panify* 🥖✨
 
                 Me alegra mucho que nos contactes para dar el siguiente paso en la gestión de tu panadería/pastelería. Te cuento que *Panify* es el sistema especializado en negocios de panificación que te ayuda a:
@@ -77,15 +82,16 @@ public class PanifySalesBotService {
                 Podemos agendar una **demostración guiada de 15 minutos por videollamada** totalmente gratis y sin compromiso, para mostrarte exactamente cómo aplicarías *Panify* en tu negocio.
 
                 ¿Para cuántos locales o sucursales lo estás evaluando y en qué ciudad te encuentras? Así te asigno un asesor comercial de inmediato. 🥐🤝
-                """.formatted(senderName);
+                """
+                .formatted(nombreRemitente);
 
         try {
-            SendMessageResponse response = gatewayClient.sendTextMessage(
-                    message.sessionId(),
-                    message.from(),
-                    salesReply
-            );
-            log.info("✅ Respuesta del bot enviada con éxito a {}. ID de mensaje: {}", message.from(), response.messageId());
+            EnviarMensajeResponse respuesta = clienteGateway.enviarMensajeTexto(
+                    mensaje.sesionId(),
+                    mensaje.remitente(),
+                    respuestaVenta);
+            log.info("✅ Respuesta del bot enviada con éxito a {}. ID de mensaje: {}", mensaje.remitente(),
+                    respuesta.mensajeId());
         } catch (Exception e) {
             log.error("❌ Error al enviar respuesta automática a través del Gateway: {}", e.getMessage(), e);
         }

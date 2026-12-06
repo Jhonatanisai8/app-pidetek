@@ -1,7 +1,7 @@
-# Script auxiliar para conectar sesión y abrir el QR de WhatsApp en pantalla
+﻿# Script auxiliar para conectar sesión y abrir el QR de WhatsApp en pantalla
 $headers = @{"x-api-key" = "dev_secret_api_key_pedidoflow_12345"}
 $sessionId = "sesion-demo"
-$baseUrl = "http://127.0.0.1:3000/api/v1/whatsapp/sessions/$sessionId"
+$baseUrl = "http://127.0.0.1:3001/api/v1/whatsapp/sessions/$sessionId"
 
 Write-Host "1. Solicitando inicio de conexión para '$sessionId'..." -ForegroundColor Cyan
 Invoke-RestMethod -Method Post -Uri "$baseUrl/connect" -Headers $headers -ContentType "application/json" -Body "{}" | Out-Null

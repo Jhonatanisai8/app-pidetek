@@ -6,7 +6,7 @@ dotenv.config();
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().int().min(1024).max(65535).default(3000),
+  PORT: z.coerce.number().int().min(1024).max(65535).default(3001),
   HOST: z.string().default('127.0.0.1'),
   API_KEY: z.string().min(16, 'API_KEY must be at least 16 characters long for security purposes'),
   SESSIONS_DIR: z.string().default('./sessions'),

@@ -34,7 +34,9 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (
         origin === 'http://localhost:3000' ||
         origin === 'http://127.0.0.1:3000' ||
-        origin === 'http://localhost:5173' || // Vite dev server
+        origin === 'http://localhost:3001' ||
+        origin === 'http://127.0.0.1:3001' ||
+        origin === 'http://localhost:5173' || // Vite dev server fallback
         origin === 'http://localhost:8080' // Spring Boot backend
       ) {
         cb(null, true);

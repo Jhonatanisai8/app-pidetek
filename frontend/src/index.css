@@ -2,51 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Google Sans Local Fonts */
+/* Open Sans Local Fonts (Variable & Static) */
 @font-face {
-  font-family: 'Google Sans';
-  src: url('./assets/fonts/Google_Sans/GoogleSans-VariableFont_GRAD,opsz,wght.ttf') format('truetype-variations');
-  font-weight: 100 900;
+  font-family: 'Open Sans';
+  src: url('./assets/fonts/OpenSans-VariableFont_wdth,wght.ttf') format('truetype-variations');
+  font-weight: 300 800;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Google Sans';
-  src: url('./assets/fonts/Google_Sans/GoogleSans-Italic-VariableFont_GRAD,opsz,wght.ttf') format('truetype-variations');
-  font-weight: 100 900;
+  font-family: 'Open Sans';
+  src: url('./assets/fonts/OpenSans-Italic-VariableFont_wdth,wght.ttf') format('truetype-variations');
+  font-weight: 300 800;
   font-style: italic;
   font-display: swap;
 }
 
-/* Static Fallbacks */
+/* Static fallbacks */
 @font-face {
-  font-family: 'Google Sans';
-  src: url('./assets/fonts/Google_Sans/static/GoogleSans-Regular.ttf') format('truetype');
+  font-family: 'Open Sans';
+  src: url('./assets/fonts/static/OpenSans-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Google Sans';
-  src: url('./assets/fonts/Google_Sans/static/GoogleSans-Medium.ttf') format('truetype');
+  font-family: 'Open Sans';
+  src: url('./assets/fonts/static/OpenSans-Medium.ttf') format('truetype');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Google Sans';
-  src: url('./assets/fonts/Google_Sans/static/GoogleSans-SemiBold.ttf') format('truetype');
+  font-family: 'Open Sans';
+  src: url('./assets/fonts/static/OpenSans-SemiBold.ttf') format('truetype');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Google Sans';
-  src: url('./assets/fonts/Google_Sans/static/GoogleSans-Bold.ttf') format('truetype');
+  font-family: 'Open Sans';
+  src: url('./assets/fonts/static/OpenSans-Bold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -56,20 +56,20 @@
   html, body {
     margin: 0;
     padding: 0;
-    background-color: #131313;
-    color: #e5e2e1;
-    font-family: 'Google Sans', sans-serif;
+    background-color: #f8f9fa;
+    color: #2A2B2E;
+    font-family: 'Open Sans', sans-serif !important;
+    overscroll-behavior: none;
   }
-  
-  /* Razor Sharp 90-degree aesthetic */
-  * {
-    border-radius: 0px;
+
+  *, *::before, *::after {
+    font-family: 'Open Sans', sans-serif;
   }
 }
 
-/* Material Symbols Outlined helper */
+/* Material Symbols Outlined helper (exclusivo para iconos) */
 .material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
+  font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
   font-style: normal;
   font-size: 20px;
@@ -88,17 +88,69 @@
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
+/* Modo Oscuro Global */
+html.dark body {
+  background-color: #18191b;
+  color: #f1f3f5;
+}
+html.dark .bg-surface,
+html.dark .bg-surface-container-low {
+  background-color: #1e2022 !important;
+}
+html.dark .bg-surface-container-lowest,
+html.dark .bg-white {
+  background-color: #2A2B2E !important;
+  color: #f1f3f5 !important;
+}
+html.dark .bg-surface-container,
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80 {
+  background-color: #2e3136 !important;
+  color: #f1f3f5 !important;
+}
+html.dark .hover\:bg-surface-container:hover,
+html.dark .hover\:bg-surface-container-low:hover {
+  background-color: #34373c !important;
+  color: #ffffff !important;
+}
+html.dark .text-on-surface,
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700,
+html.dark .text-primary {
+  color: #f1f3f5 !important;
+}
+html.dark .text-on-surface-variant,
+html.dark .text-slate-500,
+html.dark .text-slate-600 {
+  color: #a1a7b0 !important;
+}
+html.dark .border-surface-container,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-100 {
+  border-color: #3a3d42 !important;
+}
+html.dark input:not(.bg-transparent),
+html.dark textarea,
+html.dark select {
+  background-color: #1e2022 !important;
+  color: #f1f3f5 !important;
+  border-color: #3a3d42 !important;
+}
+
 /* Custom minimal scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #131313;
+  background: #f1f3f5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a2a2a;
+  background: #c1c7ce;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #e2c28d;
+  background: #72787e;
 }

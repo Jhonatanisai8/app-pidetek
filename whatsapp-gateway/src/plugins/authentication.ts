@@ -21,7 +21,10 @@ const authPluginAsync: FastifyPluginAsync<AuthPluginOptions> = async (fastify, o
       return;
     }
 
-    const clientApiKey = request.headers['x-api-key'];
+    const clientApiKey =
+      request.headers['x-api-key'] ||
+      (request.query as Record<string, string>)?.apiKey ||
+      (request.query as Record<string, string>)?.['x-api-key'];
 
     if (!clientApiKey || typeof clientApiKey !== 'string') {
       logger.warn({ ip: request.ip, url: request.url }, 'Missing x-api-key header');

@@ -53,6 +53,13 @@ export type MessageContentType =
   | 'contact'
   | 'unknown';
 
+export type MessageReceiptStatus =
+  | 'PENDING'
+  | 'SERVER_ACK'
+  | 'DELIVERY_ACK'
+  | 'READ'
+  | 'PLAYED';
+
 export interface NormalizedMessage {
   id: string;
   sessionId: string;
@@ -64,6 +71,11 @@ export interface NormalizedMessage {
   type: MessageContentType;
   text: string | null;
   rawType: string;
+  status: MessageReceiptStatus;
+  thumbnailUrl?: string | null;
+  mediaDuration?: number | null;
+  mimetype?: string | null;
+  fileName?: string | null;
 }
 
 export interface SessionAuthStateResult {

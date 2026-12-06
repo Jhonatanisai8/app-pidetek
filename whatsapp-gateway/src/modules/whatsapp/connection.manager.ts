@@ -1,7 +1,9 @@
 import makeWASocket, {
   DisconnectReason,
   Browsers,
+  downloadMediaMessage,
   fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
   type UserFacingSocketConfig,
   type WASocket,
   type ConnectionState
@@ -50,6 +52,9 @@ export class ConnectionManager {
   // Timer references for reconnection backoff
   private readonly reconnectTimers = new Map<string, NodeJS.Timeout>();
 
+  // In-memory cache for downloaded high-resolution media
+  private readonly mediaCache = new Map<string, { buffer: Buffer; mimetype: string }>();
+
   private static readonly MAX_RECONNECT_ATTEMPTS = 5;
   private static readonly QR_VALIDITY_MS = 60 * 1000;
 
@@ -96,6 +101,8 @@ export class ConnectionManager {
 
     // Get or initialize session state
     const session = this.getOrInitSession(sessionId);
+    session.reconnectAttempts = 0;
+    session.lastError = null;
     this.updateSessionStatus(session, 'CONNECTING');
 
     // Clean up any existing socket before creating a new one
@@ -104,24 +111,45 @@ export class ConnectionManager {
     try {
       const { state, saveCreds } = await this.sessionRepository.getAuthState(sessionId);
 
-      // Silent Baileys logger to prevent clutter and credential exposure
-      const baileysLogger = pino({ level: 'silent' });
+      // Baileys logger with warn level to diagnose crypto and connection issues without leaking secrets
+      const baileysLogger = pino({ level: 'warn' });
 
       // Fetch latest WhatsApp Web version to ensure compatibility during handshake
       const { version } = await fetchLatestBaileysVersion().catch(() => ({
         version: undefined
       }));
 
+      const retryMap = new Map<string, any>();
+      const msgRetryCounterCache = {
+        get: <T>(key: string): T | undefined => retryMap.get(key) as T | undefined,
+        set: <T>(key: string, value: T): void => { retryMap.set(key, value); },
+        del: (key: string): void => { retryMap.delete(key); },
+        flushAll: (): void => { retryMap.clear(); }
+      };
+
       const sock = this.socketFactory({
         version,
-        auth: state,
+        auth: {
+          creds: state.creds,
+          keys: makeCacheableSignalKeyStore(state.keys, baileysLogger)
+        },
         logger: baileysLogger,
         printQRInTerminal: false,
         browser: Browsers.macOS('Desktop'),
         syncFullHistory: false,
+        msgRetryCounterCache,
         connectTimeoutMs: 60000,
         keepAliveIntervalMs: 25000,
-        defaultQueryTimeoutMs: 60000
+        defaultQueryTimeoutMs: 60000,
+        getMessage: async () => undefined,
+        shouldIgnoreJid: (jid?: string) => {
+          if (!jid || typeof jid !== 'string') return false;
+          return (
+            jid.endsWith('@newsletter') ||
+            jid.endsWith('@broadcast') ||
+            jid === 'status@broadcast'
+          );
+        }
       });
 
       this.activeSockets.set(sessionId, sock);
@@ -144,6 +172,16 @@ export class ConnectionManager {
       // Listen for incoming messages
       sock.ev.on('messages.upsert', (upsert) => {
         void this.messageHandler.handleMessagesUpsert(sessionId, upsert);
+      });
+
+      // Listen for updated / decrypted messages after retry or receipt updates
+      sock.ev.on('messages.update', (updates) => {
+        void this.messageHandler.handleMessagesUpdate(sessionId, updates);
+      });
+
+      // Listen for participant receipt updates
+      sock.ev.on('message-receipt.update', (receipts) => {
+        this.messageHandler.handleMessageReceiptsUpdate(sessionId, receipts);
       });
 
       logger.info({ sessionId }, 'Baileys socket created successfully');
@@ -239,6 +277,14 @@ export class ConnectionManager {
         } catch (err) {
           logger.warn({ sessionId, error: err }, 'Failed to remove credentials after logout');
         }
+        return;
+      }
+
+      // Case 2.1: If never connected yet, connection close indicates QR code timeout
+      if (!session.connectedAt) {
+        this.updateSessionStatus(session, 'LOGGED_OUT');
+        session.reconnectAttempts = 0;
+        logger.info({ sessionId }, 'QR code scan window expired without scanning');
         return;
       }
 
@@ -389,7 +435,8 @@ export class ConnectionManager {
   public async sendTextMessage(
     sessionId: string,
     to: string,
-    text: string
+    text: string,
+    imageUrl?: string
   ): Promise<SendMessageResponse> {
     const safeId = this.sanitizeId(sessionId);
     const session = this.sessions.get(safeId);
@@ -409,10 +456,19 @@ export class ConnectionManager {
       jid = `${cleanDigits}@s.whatsapp.net`;
     }
 
-    logger.info({ sessionId: safeId, to: jid }, 'Dispatching outgoing text message');
+    logger.info({ sessionId: safeId, to: jid, hasImage: Boolean(imageUrl) }, 'Dispatching outgoing message');
 
-    const result = await sock.sendMessage(jid, { text });
+    const payload = imageUrl
+      ? { image: { url: imageUrl }, caption: text }
+      : { text };
+    const result = await sock.sendMessage(jid, payload);
     const messageId = result?.key?.id ?? `sent-${Date.now()}`;
+
+    // Record and forward outgoing message so it syncs immediately with webhooks and chat lists
+    this.messageHandler.recordSentMessage(safeId, jid, text, messageId);
+
+    // Auto-mark chat as read in WhatsApp
+    void this.markChatAsRead(safeId, jid).catch(() => {});
 
     return {
       success: true,
@@ -420,6 +476,148 @@ export class ConnectionManager {
       to: jid,
       timestamp: new Date().toISOString()
     };
+  }
+
+  /**
+   * Marks messages as read in WhatsApp via Baileys sock.readMessages
+   */
+  public async markChatAsRead(
+    sessionId: string,
+    targetChat: string,
+    messageIds?: string[]
+  ): Promise<{ success: boolean; count: number }> {
+    const safeId = this.sanitizeId(sessionId);
+    const sock = this.activeSockets.get(safeId);
+    if (!sock) {
+      return { success: false, count: 0 };
+    }
+
+    let remoteJid = targetChat.trim();
+    if (!remoteJid.includes('@')) {
+      const cleanDigits = remoteJid.replace(/\D/g, '');
+      remoteJid = `${cleanDigits}@s.whatsapp.net`;
+    }
+
+    const keys: Array<{ remoteJid: string; id: string; fromMe?: boolean }> = [];
+
+    if (messageIds && messageIds.length > 0) {
+      for (const id of messageIds) {
+        keys.push({
+          remoteJid,
+          id,
+          fromMe: false
+        });
+      }
+    } else {
+      // Find all incoming messages from this contact in recentMessages
+      const recent = this.messageHandler.getRecentMessages(safeId);
+      const incoming = recent.filter(
+        (m) => !m.fromMe && (remoteJid.includes(m.from) || m.from.includes(remoteJid.replace(/@.+$/, '')))
+      );
+      for (const m of incoming) {
+        keys.push({
+          remoteJid,
+          id: m.id,
+          fromMe: false
+        });
+      }
+    }
+
+    if (keys.length > 0) {
+      try {
+        await sock.readMessages(keys);
+        logger.info({ sessionId: safeId, remoteJid, count: keys.length }, 'Marked messages as read in WhatsApp');
+        return { success: true, count: keys.length };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unknown error';
+        logger.warn({ sessionId: safeId, error: msg }, 'Failed to mark messages as read');
+        return { success: false, count: 0 };
+      }
+    }
+
+    return { success: true, count: 0 };
+  }
+
+  /**
+   * Fetches the profile picture URL of a contact using Baileys profilePictureUrl
+   */
+  public async getProfilePictureUrl(
+    sessionId: string,
+    targetJid: string
+  ): Promise<{ profilePictureUrl: string | null }> {
+    const safeId = this.sanitizeId(sessionId);
+    const sock = this.activeSockets.get(safeId);
+    if (!sock) {
+      return { profilePictureUrl: null };
+    }
+
+    let remoteJid = targetJid.trim();
+    if (!remoteJid.includes('@')) {
+      const cleanDigits = remoteJid.replace(/\D/g, '');
+      remoteJid = `${cleanDigits}@s.whatsapp.net`;
+    }
+
+    try {
+      const url = await sock.profilePictureUrl(remoteJid, 'preview').catch(async () => {
+        return await sock.profilePictureUrl(remoteJid, 'image').catch(() => null);
+      });
+      return { profilePictureUrl: url || null };
+    } catch {
+      return { profilePictureUrl: null };
+    }
+  }
+
+  /**
+   * Downloads binary media (video, audio, image, document) using Baileys downloadMediaMessage
+   */
+  public async downloadMedia(
+    sessionId: string,
+    messageId: string
+  ): Promise<{ buffer: Buffer; mimetype: string } | null> {
+    const cached = this.mediaCache.get(messageId);
+    if (cached) {
+      return cached;
+    }
+
+    const safeId = this.sanitizeId(sessionId);
+    const sock = this.activeSockets.get(safeId);
+    if (!sock) {
+      return null;
+    }
+
+    const rawMessage = this.messageHandler.getRawMessage(messageId);
+    if (!rawMessage || !rawMessage.message) {
+      return null;
+    }
+
+    try {
+      const buffer = await downloadMediaMessage(
+        rawMessage,
+        'buffer',
+        {},
+        {
+          logger: logger as any,
+          reuploadRequest: sock.updateMediaMessage
+        }
+      );
+
+      const recent = this.messageHandler.getRecentMessages(safeId);
+      const normalized = recent.find((m) => m.id === messageId);
+      const mimetype = normalized?.mimetype || 'application/octet-stream';
+
+      const result = { buffer: buffer as Buffer, mimetype };
+      this.mediaCache.set(messageId, result);
+      if (this.mediaCache.size > 100) {
+        const oldestKey = this.mediaCache.keys().next().value;
+        if (oldestKey) this.mediaCache.delete(oldestKey);
+      }
+
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      logger.error({ sessionId: safeId, messageId, error: msg }, 'Failed to download media message');
+      return null;
+    }
   }
 
   /**
@@ -482,6 +680,13 @@ export class ConnectionManager {
     session.status = status;
     session.lastError = lastError;
     session.updatedAt = new Date();
+  }
+
+  public getAllSessions(): SafeSessionStatusResponse[] {
+    if (this.sessions.size === 0) {
+      this.getOrInitSession('sesion-demo');
+    }
+    return Array.from(this.sessions.values()).map((s) => this.toSafeResponse(s));
   }
 
   public toSafeResponse(session: WhatsAppSessionInfo): SafeSessionStatusResponse {

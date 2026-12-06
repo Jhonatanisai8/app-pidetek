@@ -1,5 +1,5 @@
 {
-  "name": "carlinfragance-luxury-store",
+  "name": "pedidoflow-saas-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,8 +10,10 @@
   },
   "dependencies": {
     "lucide-react": "^1.16.0",
+    "material-symbols": "^0.49.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.0",
